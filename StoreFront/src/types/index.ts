@@ -11,6 +11,11 @@ export interface ProductResponse {
   active: boolean;
   createdAt?: string;
   updatedAt?: string;
+  isNew?: boolean;
+  isBestSeller?: boolean;
+  soldCount?: number;
+  rating?: number;
+  badge?: string;
 }
 
 export interface CategoryResponse {

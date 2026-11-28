@@ -17,11 +17,27 @@ import {
 import { MiniCartDrawer } from '@/components/cart/MiniCartDrawer'
 import { Toaster } from '@/components/ui/sonner'
 
-export const ProductListPage: React.FC = () => {
+interface ProductListPageProps {
+  cart?: CartResponse
+  setCart?: React.Dispatch<React.SetStateAction<CartResponse>>
+  onSelectProduct?: (productId: string) => void
+  onNavigateTab?: (tabId: string) => void
+  initialCategoryId?: string | null
+  onOpenCart?: () => void
+}
+
+export const ProductListPage: React.FC<ProductListPageProps> = ({
+  cart: externalCart,
+  setCart: externalSetCart,
+  onSelectProduct,
+  onNavigateTab,
+  initialCategoryId = null,
+  onOpenCart: externalOnOpenCart,
+}) => {
   // Data states
   const [products, setProducts] = useState<ProductWithStock[]>([])
   const [categories, setCategories] = useState<CategoryResponse[]>([])
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(initialCategoryId)
   const [searchQuery, setSearchQuery] = useState('')
 
   // Network & UI status states
@@ -29,8 +45,10 @@ export const ProductListPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [demoMode, setDemoMode] = useState<'normal' | 'loading' | 'empty' | 'error'>('normal')
 
-  // Cart state
-  const [cart, setCart] = useState<CartResponse>(() => apiService.createInitialCart())
+  // Cart state: Sử dụng state từ ngoài truyền vào hoặc tự khởi tạo nếu chạy độc lập
+  const [internalCart, setInternalCart] = useState<CartResponse>(() => apiService.createInitialCart())
+  const cart = externalCart ?? internalCart
+  const setCart = externalSetCart ?? setInternalCart
   const [isCartOpen, setIsCartOpen] = useState(false)
 
   // Fetch initial data
@@ -173,11 +191,13 @@ export const ProductListPage: React.FC = () => {
       <Header
         cartCount={cart.totalQuantity}
         cartItems={cart.items}
-        onOpenCart={() => setIsCartOpen(true)}
+        onOpenCart={externalOnOpenCart || (() => setIsCartOpen(true))}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         currentMode={demoMode}
         onModeChange={setDemoMode}
+        activeTab="products"
+        onTabChange={onNavigateTab}
       />
 
       {/* 2. Main content container */}
@@ -199,8 +219,8 @@ export const ProductListPage: React.FC = () => {
               {demoMode === 'loading'
                 ? '...'
                 : demoMode === 'empty'
-                ? '0'
-                : filteredProducts.length}
+                  ? '0'
+                  : filteredProducts.length}
             </span>{' '}
             mặt hàng
           </div>
@@ -236,7 +256,7 @@ export const ProductListPage: React.FC = () => {
                 product={product}
                 onAddToCart={handleAddToCart}
                 onViewDetail={(id) => {
-                  console.log('Xem chi tiết sản phẩm:', id)
+                  onSelectProduct?.(id)
                 }}
               />
             ))}
