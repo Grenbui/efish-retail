@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Plus, ImageOff } from 'lucide-react'
+import { Plus, ImageOff, Flame, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ProductWithStock } from '@/types'
 import { formatVND } from '@/lib/utils'
@@ -8,12 +8,18 @@ interface ProductCardProps {
   product: ProductWithStock
   onAddToCart: (product: ProductWithStock) => boolean | { success: boolean; message?: string }
   onViewDetail?: (productId: string) => void
+  showBadge?: boolean
+  badgeType?: 'new' | 'bestseller'
+  badgeText?: string
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   onAddToCart,
   onViewDetail,
+  showBadge = false,
+  badgeType,
+  badgeText,
 }) => {
   const [imgError, setImgError] = useState(false)
   const isOutOfStock = product.availableQty <= 0 || !product.active
@@ -44,19 +50,40 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     }
   }
 
+  // Tự động suy ra badge nếu được bật
+  const determinedBadgeType = badgeType || (product.isNew ? 'new' : product.isBestSeller ? 'bestseller' : undefined)
+  const determinedBadgeText = badgeText || (determinedBadgeType === 'new' ? 'MỚI VỀ' : determinedBadgeType === 'bestseller' ? 'BÁN CHẠY' : undefined)
+
   return (
     <div
       onClick={() => onViewDetail?.(product.productId)}
-      className="group relative bg-white rounded-lg border border-slate-200 hover:border-slate-300 transition-all flex flex-col overflow-hidden text-left cursor-pointer"
+      className="group relative bg-white rounded-lg border border-slate-200 hover:border-slate-300 hover:shadow-md transition-all flex flex-col overflow-hidden text-left cursor-pointer"
     >
-      {/* 1. Image Thumbnail container - Chỉ để hình ảnh thôi, loại bỏ toàn bộ thẻ tag */}
+      {/* 1. Image Thumbnail container */}
       <div className="relative aspect-[4/3] w-full bg-slate-50 border-b border-slate-100 overflow-hidden flex items-center justify-center">
+        {/* Floating badge if enabled */}
+        {showBadge && determinedBadgeText && (
+          <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase shadow-xs">
+            {determinedBadgeType === 'new' ? (
+              <span className="bg-emerald-600/90 backdrop-blur-xs text-white px-2 py-0.5 rounded-full flex items-center gap-1">
+                <Sparkles className="w-3 h-3" />
+                {determinedBadgeText}
+              </span>
+            ) : (
+              <span className="bg-amber-600/90 backdrop-blur-xs text-white px-2 py-0.5 rounded-full flex items-center gap-1">
+                <Flame className="w-3 h-3" />
+                {determinedBadgeText}
+              </span>
+            )}
+          </div>
+        )}
+
         {!imgError && product.imageUrl ? (
           <img
             src={product.imageUrl}
             alt={product.productName}
             onError={() => setImgError(true)}
-            className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-102 ${
+            className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
               isOutOfStock ? 'opacity-60 grayscale-[30%]' : ''
             }`}
           />
@@ -68,18 +95,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         )}
       </div>
 
-      {/* 2. Content Info - Đã xóa toàn bộ tag, SKU và hiển thị tồn kho */}
+      {/* 2. Content Info */}
       <div className="p-4 flex flex-col flex-1 gap-2">
         {/* Product Title */}
-        <h3 className="text-sm font-semibold text-slate-900 group-hover:text-slate-700 transition-colors line-clamp-2 leading-snug">
+        <h3 className="text-sm font-semibold text-slate-900 group-hover:text-blue-900 transition-colors line-clamp-2 leading-snug">
           {product.productName}
         </h3>
+
+        {/* Size label if available */}
+        {product.sizeLabel && (
+          <span className="text-[11px] text-slate-400 font-medium -mt-1">
+            {product.sizeLabel}
+          </span>
+        )}
 
         {/* Price & Action Container at the bottom */}
         <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
           {/* Price */}
           <div className="flex flex-col">
-            <span className="text-[11px] text-slate-400 leading-none">Giá bán</span>
+            <span className="text-[10px] uppercase tracking-wider text-slate-400 font-medium leading-none">Giá bán</span>
             <span className="text-base font-bold text-slate-900 tracking-tight">
               {formatVND(product.sellingPrice)}
             </span>
@@ -102,7 +136,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               <button
                 type="button"
                 onClick={handleAddClick}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-900 hover:bg-slate-800 text-white transition-colors border border-transparent shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-slate-900 hover:bg-slate-800 text-white transition-colors border border-transparent shadow-xs cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                 <span>Thêm</span>
