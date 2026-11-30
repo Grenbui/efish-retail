@@ -26,8 +26,8 @@ public class InventoryLog {
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
-    @Column(name = "product_id", nullable = false)
-    private UUID productId;
+    @Column(name = "variant_id", nullable = false)
+    private UUID variantId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "change_type", nullable = false, length = 50)

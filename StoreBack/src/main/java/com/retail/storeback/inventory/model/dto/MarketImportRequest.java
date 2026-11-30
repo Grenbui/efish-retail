@@ -11,8 +11,8 @@ import java.util.UUID;
 
 @Builder
 public record MarketImportRequest(
-        @NotNull(message = "Mã sản phẩm không được để trống")
-        UUID productId,
+        @NotNull(message = "Mã biến thể sản phẩm không được để trống")
+        UUID variantId,
 
         @Positive(message = "Số lượng nhập phải lớn hơn 0")
         int quantity,
