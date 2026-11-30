@@ -22,7 +22,7 @@ import type {
   CartResponse,
   CartItemResponse,
 } from '@/types'
-import { apiService } from '@/services/api'
+import { apiService, getDefaultVariant } from '@/services/api'
 import { Header } from '@/components/common/Header'
 import { HeroSlider } from '@/components/home/HeroSlider'
 import { ProductCard } from '@/components/product/ProductCard'
@@ -146,22 +146,27 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   // Cart handlers
   const handleAddToCart = (product: ProductWithStock, qty: number = 1): boolean | { success: boolean; message?: string } => {
-    if (product.availableQty <= 0) {
+    const defaultVariant = getDefaultVariant(product)
+    if (!defaultVariant) {
+      return { success: false, message: 'Sản phẩm chưa có phân loại' }
+    }
+    const maxStock = defaultVariant.availableQty ?? product.availableQty
+    if (maxStock <= 0) {
       return { success: false, message: 'Sản phẩm đã hết hàng trong kho' }
     }
 
-    const existingItem = cart.items.find((i) => i.productId === product.productId)
+    const existingItem = cart.items.find((i) => i.variantId === defaultVariant.variantId)
     const currentQtyInCart = existingItem ? existingItem.quantity : 0
-    if (currentQtyInCart + qty > product.availableQty) {
+    if (currentQtyInCart + qty > maxStock) {
       return {
         success: false,
-        message: `Chỉ còn tối đa ${product.availableQty} sản phẩm trong kho (Đã có ${currentQtyInCart} trong giỏ)`,
+        message: `Chỉ còn tối đa ${maxStock} sản phẩm trong kho (Đã có ${currentQtyInCart} trong giỏ)`,
       }
     }
 
     setCart((prevCart) => {
       const existingIndex = prevCart.items.findIndex(
-        (i) => i.productId === product.productId
+        (i) => i.variantId === defaultVariant.variantId
       )
 
       let updatedItems: CartItemResponse[]
@@ -179,12 +184,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         const newItem: CartItemResponse = {
           cartItemId: 'item-' + Math.random().toString(36).substring(2, 9),
           productId: product.productId,
+          variantId: defaultVariant.variantId,
           productName: product.productName,
-          productPrice: product.sellingPrice,
+          variantName: defaultVariant.variantName,
+          productPrice: defaultVariant.sellingPrice,
           quantity: qty,
-          subTotal: qty * product.sellingPrice,
-          imageUrl: product.imageUrl,
-          sizeLabel: product.sizeLabel,
+          subTotal: qty * defaultVariant.sellingPrice,
+          imageUrl: defaultVariant.imageUrl || product.imageUrl,
         }
         updatedItems = [newItem, ...prevCart.items]
       }
@@ -203,14 +209,14 @@ export const HomePage: React.FC<HomePageProps> = ({
     return { success: true }
   }
 
-  const handleUpdateCartQty = (productId: string, quantity: number) => {
+  const handleUpdateCartQty = (variantId: string, quantity: number) => {
     setCart((prevCart) => {
       let updatedItems: CartItemResponse[]
       if (quantity <= 0) {
-        updatedItems = prevCart.items.filter((i) => i.productId !== productId)
+        updatedItems = prevCart.items.filter((i) => i.variantId !== variantId)
       } else {
         updatedItems = prevCart.items.map((item) => {
-          if (item.productId === productId) {
+          if (item.variantId === variantId) {
             return {
               ...item,
               quantity,
@@ -233,8 +239,8 @@ export const HomePage: React.FC<HomePageProps> = ({
     })
   }
 
-  const handleRemoveItem = (productId: string) => {
-    handleUpdateCartQty(productId, 0)
+  const handleRemoveItem = (variantId: string) => {
+    handleUpdateCartQty(variantId, 0)
   }
 
   const handleProductClick = (productId: string) => {
@@ -660,7 +666,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <span className="text-xs font-semibold text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-full">
                   {previewProduct.categoryName}
                 </span>
-                <span className="text-xs text-slate-400">SKU: {previewProduct.sku}</span>
+                <span className="text-xs text-slate-400">
+                  SKU: {getDefaultVariant(previewProduct)?.sku || 'N/A'}
+                </span>
               </div>
 
               <h3 className="text-lg font-bold text-slate-900 mb-2">
@@ -671,9 +679,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 {previewProduct.productDescription}
               </p>
 
-              {previewProduct.sizeLabel && (
+              {getDefaultVariant(previewProduct)?.variantName && (
                 <div className="text-xs text-slate-500 mb-4">
-                  <strong>Kích cỡ:</strong> {previewProduct.sizeLabel}
+                  <strong>{getDefaultVariant(previewProduct)?.variantGroup || 'Phân loại'}:</strong>{' '}
+                  {getDefaultVariant(previewProduct)?.variantName}
                 </div>
               )}
 
@@ -681,7 +690,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-medium">Giá bán</span>
                   <div className="text-xl font-bold text-blue-600">
-                    {formatVND(previewProduct.sellingPrice)}
+                    {formatVND(getDefaultVariant(previewProduct)?.sellingPrice ?? previewProduct.minPrice)}
                   </div>
                 </div>
 

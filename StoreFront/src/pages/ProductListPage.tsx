@@ -5,7 +5,7 @@ import type {
   CartResponse,
   CartItemResponse,
 } from '@/types'
-import { apiService } from '@/services/api'
+import { apiService, getDefaultVariant } from '@/services/api'
 import { Header } from '@/components/common/Header'
 import { CategoryFilter } from '@/components/product/CategoryFilter'
 import { ProductCard } from '@/components/product/ProductCard'
@@ -85,7 +85,7 @@ export const ProductListPage: React.FC<ProductListPageProps> = ({
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim()
         const matchName = p.productName.toLowerCase().includes(query)
-        const matchSku = p.sku.toLowerCase().includes(query)
+        const matchSku = (p.variants || []).some((v) => v.sku.toLowerCase().includes(query))
         if (!matchName && !matchSku) return false
       }
       return true
@@ -98,24 +98,29 @@ export const ProductListPage: React.FC<ProductListPageProps> = ({
       return { success: false, message: 'Sản phẩm đã hết hàng trong kho' }
     }
 
-    const existingItem = cart.items.find((i) => i.productId === product.productId)
-    if (existingItem && existingItem.quantity >= product.availableQty) {
+    const defaultVariant = getDefaultVariant(product)
+    if (!defaultVariant) {
+      return { success: false, message: 'Sản phẩm chưa có phân loại' }
+    }
+    const maxStock = defaultVariant.availableQty ?? product.availableQty
+    const existingItem = cart.items.find((i) => i.variantId === defaultVariant.variantId)
+    if (existingItem && existingItem.quantity >= maxStock) {
       return {
         success: false,
-        message: `Chỉ còn tối đa ${product.availableQty} sản phẩm trong kho`,
+        message: `Chỉ còn tối đa ${maxStock} sản phẩm trong kho`,
       }
     }
 
     setCart((prevCart) => {
       const existingIndex = prevCart.items.findIndex(
-        (i) => i.productId === product.productId
+        (i) => i.variantId === defaultVariant.variantId
       )
 
       let updatedItems: CartItemResponse[]
       if (existingIndex > -1) {
         // Cập nhật số lượng và đưa sản phẩm lên đầu danh sách để làm sản phẩm vừa thêm gần nhất
         const itemToUpdate = prevCart.items[existingIndex]
-        const newQty = Math.min(itemToUpdate.quantity + 1, product.availableQty)
+        const newQty = Math.min(itemToUpdate.quantity + 1, maxStock)
         const updatedItem: CartItemResponse = {
           ...itemToUpdate,
           quantity: newQty,
@@ -127,12 +132,13 @@ export const ProductListPage: React.FC<ProductListPageProps> = ({
         const newItem: CartItemResponse = {
           cartItemId: 'item-' + Math.random().toString(36).substring(2, 9),
           productId: product.productId,
+          variantId: defaultVariant.variantId,
           productName: product.productName,
-          productPrice: product.sellingPrice,
+          variantName: defaultVariant.variantName,
+          productPrice: defaultVariant.sellingPrice,
           quantity: 1,
-          subTotal: product.sellingPrice,
-          imageUrl: product.imageUrl,
-          sizeLabel: product.sizeLabel,
+          subTotal: defaultVariant.sellingPrice,
+          imageUrl: defaultVariant.imageUrl || product.imageUrl,
         }
         updatedItems = [newItem, ...prevCart.items]
       }
@@ -151,14 +157,14 @@ export const ProductListPage: React.FC<ProductListPageProps> = ({
     return { success: true }
   }
 
-  const handleUpdateCartQty = (productId: string, quantity: number) => {
+  const handleUpdateCartQty = (variantId: string, quantity: number) => {
     setCart((prevCart) => {
       let updatedItems: CartItemResponse[]
       if (quantity <= 0) {
-        updatedItems = prevCart.items.filter((i) => i.productId !== productId)
+        updatedItems = prevCart.items.filter((i) => i.variantId !== variantId)
       } else {
         updatedItems = prevCart.items.map((item) => {
-          if (item.productId === productId) {
+          if (item.variantId === variantId) {
             return {
               ...item,
               quantity,

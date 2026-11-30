@@ -1,14 +1,29 @@
+export interface ProductVariantResponse {
+  variantId: string;
+  productId: string;
+  sku: string;
+  variantGroup?: string;
+  variantName: string;
+  sellingPrice: number;
+  imageUrl?: string;
+  isDefault: boolean;
+  active: boolean;
+  availableQty?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ProductResponse {
   productId: string;
   categoryId: string;
   categoryName: string;
-  sku: string;
   productName: string;
   productDescription: string;
-  sizeLabel: string;
-  sellingPrice: number;
   imageUrl: string;
   active: boolean;
+  minPrice: number;
+  maxPrice: number;
+  variants: ProductVariantResponse[];
   createdAt?: string;
   updatedAt?: string;
   isNew?: boolean;
@@ -27,7 +42,7 @@ export interface CategoryResponse {
 }
 
 export interface InventoryStockResponse {
-  productId: string;
+  variantId: string;
   availableQty: number;
   avgCost?: number;
   version?: number;
@@ -37,12 +52,13 @@ export interface InventoryStockResponse {
 export interface CartItemResponse {
   cartItemId: string;
   productId: string;
+  variantId: string;
   productName: string;
+  variantName?: string;
   productPrice: number;
   quantity: number;
   subTotal: number;
   imageUrl?: string;
-  sizeLabel?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -59,7 +75,8 @@ export interface CartResponse {
 }
 
 export interface CartItemRequest {
-  productId: string;
+  variantId: string;
+  productId?: string;
   quantity: number;
 }
 
