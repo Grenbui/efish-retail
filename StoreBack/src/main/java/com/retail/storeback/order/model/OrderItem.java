@@ -33,8 +33,17 @@ public class OrderItem {
     @Column(name = "product_id", nullable = false, updatable = false)
     private UUID productId;
 
+    @Column(name = "variant_id", nullable = false, updatable = false)
+    private UUID variantId;
+
     @Column(name = "product_name_snap", nullable = false, updatable = false)
     private String productNameSnap;
+
+    @Column(name = "sku_snap", length = 50, updatable = false)
+    private String skuSnap;
+
+    @Column(name = "variant_name_snap", length = 100, updatable = false)
+    private String variantNameSnap;
 
     @Column(name = "qty", nullable = false, updatable = false)
     private int qty;

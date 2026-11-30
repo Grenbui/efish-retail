@@ -13,7 +13,7 @@ import java.util.UUID;
 @Entity
 @Table(
         name = "cart_item",
-        uniqueConstraints = @UniqueConstraint(name = "uk_cart_item_cart_product", columnNames = {"cart_id", "product_id"})
+        uniqueConstraints = @UniqueConstraint(name = "uk_cart_item_cart_variant", columnNames = {"cart_id", "variant_id"})
 )
 @NoArgsConstructor
 @AllArgsConstructor
@@ -34,8 +34,14 @@ public class CartItem {
     @Column(name = "product_id", nullable = false)
     private UUID productId;
 
+    @Column(name = "variant_id", nullable = false)
+    private UUID variantId;
+
     @Column(name = "product_name", nullable = false)
     private String productName;
+
+    @Column(name = "variant_name", length = 100)
+    private String variantName;
 
     @Column(name = "quantity", nullable = false)
     private int quantity;

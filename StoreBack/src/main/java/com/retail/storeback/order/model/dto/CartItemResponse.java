@@ -10,7 +10,9 @@ import java.util.UUID;
 public record CartItemResponse(
         UUID cartItemId,
         UUID productId,
+        UUID variantId,
         String productName,
+        String variantName,
         BigDecimal productPrice,
         int quantity,
         BigDecimal subTotal,

@@ -1,7 +1,8 @@
 package com.retail.storeback.order.service;
 
 import com.retail.storeback.category.model.Product;
-import com.retail.storeback.category.repository.ProductRepository;
+import com.retail.storeback.category.model.ProductVariant;
+import com.retail.storeback.category.repository.ProductVariantRepository;
 import com.retail.storeback.order.model.Cart;
 import com.retail.storeback.order.model.CartItem;
 import com.retail.storeback.order.model.dto.CartItemRequest;
@@ -21,7 +22,7 @@ import java.util.UUID;
 public class CartService {
 
     private final CartRepository cartRepository;
-    private final ProductRepository productRepository;
+    private final ProductVariantRepository productVariantRepository;
     private final CartMapper cartMapper;
 
     @Transactional(readOnly = true)
@@ -65,28 +66,35 @@ public class CartService {
         Cart cart = cartRepository.findById(cartId)
                 .orElseThrow(() -> new EntityNotFoundException("Cart not found with id: " + cartId));
 
-        Product product = productRepository.findById(request.productId())
-                .orElseThrow(() -> new EntityNotFoundException("Product not found with id: " + request.productId()));
+        ProductVariant variant = resolveVariant(request);
+        Product product = variant.getProduct();
 
-        if (!product.isActive()) {
-            throw new IllegalArgumentException("Product is currently not active for sale: " + product.getName());
+        if (!variant.isActive() || (product != null && !product.isActive())) {
+            String name = product != null ? product.getName() : variant.getSku();
+            throw new IllegalArgumentException("Product is currently not active for sale: " + name);
         }
 
+        UUID productId = product != null ? product.getId() : request.productId();
+        String productName = product != null ? product.getName() : variant.getVariantName();
+
         CartItem existingItem = cart.getCartItems().stream()
-                .filter(item -> item.getProductId().equals(request.productId()))
+                .filter(item -> variant.getId().equals(item.getVariantId()))
                 .findFirst()
                 .orElse(null);
 
         if (existingItem != null) {
             existingItem.setQuantity(existingItem.getQuantity() + request.quantity());
-            existingItem.setProductPrice(product.getSellingPrice());
-            existingItem.setProductName(product.getName());
+            existingItem.setProductPrice(variant.getSellingPrice());
+            existingItem.setProductName(productName);
+            existingItem.setVariantName(variant.getVariantName());
         } else {
             CartItem newItem = CartItem.builder()
                     .cart(cart)
-                    .productId(product.getId())
-                    .productName(product.getName())
-                    .productPrice(product.getSellingPrice())
+                    .productId(productId)
+                    .variantId(variant.getId())
+                    .productName(productName)
+                    .variantName(variant.getVariantName())
+                    .productPrice(variant.getSellingPrice())
                     .quantity(request.quantity())
                     .build();
             cart.getCartItems().add(newItem);
@@ -138,5 +146,17 @@ public class CartService {
         cart.getCartItems().clear();
         Cart savedCart = cartRepository.save(cart);
         return cartMapper.toCartResponse(savedCart);
+    }
+
+    private ProductVariant resolveVariant(CartItemRequest request) {
+        if (request.variantId() != null) {
+            return productVariantRepository.findById(request.variantId())
+                    .orElseThrow(() -> new EntityNotFoundException("Product variant not found with id: " + request.variantId()));
+        }
+        if (request.productId() != null) {
+            return productVariantRepository.findByProductIdAndIsDefaultTrue(request.productId())
+                    .orElseThrow(() -> new EntityNotFoundException("Default variant not found for product id: " + request.productId()));
+        }
+        throw new IllegalArgumentException("Variant ID or Product ID is required");
     }
 }

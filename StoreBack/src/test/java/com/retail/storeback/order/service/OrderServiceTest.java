@@ -1,7 +1,8 @@
 package com.retail.storeback.order.service;
 
 import com.retail.storeback.category.model.Product;
-import com.retail.storeback.category.repository.ProductRepository;
+import com.retail.storeback.category.model.ProductVariant;
+import com.retail.storeback.category.repository.ProductVariantRepository;
 import com.retail.storeback.inventory.service.InventoryService;
 import com.retail.storeback.order.model.Cart;
 import com.retail.storeback.order.model.CartItem;
@@ -44,7 +45,7 @@ class OrderServiceTest {
     private CartRepository cartRepository;
 
     @Mock
-    private ProductRepository productRepository;
+    private ProductVariantRepository productVariantRepository;
 
     @Mock
     private InventoryService inventoryService;
@@ -55,20 +56,23 @@ class OrderServiceTest {
 
     @BeforeEach
     void setUp() {
-        orderService = new OrderService(orderRepository, cartRepository, productRepository, inventoryService, orderMapper);
+        orderService = new OrderService(orderRepository, cartRepository, productVariantRepository, inventoryService, orderMapper);
     }
 
     @Test
-    @DisplayName("Checkout thành công: Trừ kho, tạo Order + OrderItem kèm snapshot unitCost, xóa giỏ hàng")
+    @DisplayName("Checkout thành công: Trừ kho theo variantId, tạo Order + OrderItem kèm snapshot, xóa giỏ hàng")
     void checkout_whenValid_shouldDeductStockCreateOrderAndClearCart() {
         UUID cartId = UUID.randomUUID();
         UUID customerId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
+        UUID variantId = UUID.randomUUID();
 
         CartItem cartItem = CartItem.builder()
                 .id(UUID.randomUUID())
                 .productId(productId)
+                .variantId(variantId)
                 .productName("Cá Neon Vua")
+                .variantName("Size M")
                 .productPrice(new BigDecimal("20000.00"))
                 .quantity(3)
                 .build();
@@ -85,13 +89,20 @@ class OrderServiceTest {
         Product product = Product.builder()
                 .id(productId)
                 .name("Cá Neon Vua")
+                .active(true)
+                .build();
+        ProductVariant variant = ProductVariant.builder()
+                .id(variantId)
+                .product(product)
+                .sku("NEON-M")
+                .variantName("Size M")
                 .sellingPrice(new BigDecimal("20000.00"))
                 .active(true)
                 .build();
 
         when(cartRepository.findById(cartId)).thenReturn(Optional.of(cart));
-        when(productRepository.findById(productId)).thenReturn(Optional.of(product));
-        when(inventoryService.deductStockForOrder(productId, 3)).thenReturn(new BigDecimal("12000.00")); // Giá vốn snapshot
+        when(productVariantRepository.findById(variantId)).thenReturn(Optional.of(variant));
+        when(inventoryService.deductStockForOrder(variantId, 3)).thenReturn(new BigDecimal("12000.00"));
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> {
             Order o = invocation.getArgument(0);
             o.setId(UUID.randomUUID());
@@ -115,13 +126,15 @@ class OrderServiceTest {
         assertThat(response.status()).isEqualTo(OrderStatusEnum.PENDING);
         assertThat(response.totalAmount()).isEqualByComparingTo(new BigDecimal("60000.00"));
         assertThat(response.orderItems()).hasSize(1);
+        assertThat(response.orderItems().get(0).variantId()).isEqualTo(variantId);
+        assertThat(response.orderItems().get(0).skuSnap()).isEqualTo("NEON-M");
+        assertThat(response.orderItems().get(0).variantNameSnap()).isEqualTo("Size M");
         assertThat(response.orderItems().get(0).unitCostSnap()).isEqualByComparingTo(new BigDecimal("12000.00"));
         assertThat(response.orderItems().get(0).qty()).isEqualTo(3);
 
-        // Giỏ hàng phải được xóa sạch sau khi checkout
         assertThat(cart.getCartItems()).isEmpty();
         verify(cartRepository, times(1)).save(cart);
-        verify(inventoryService, times(1)).deductStockForOrder(productId, 3);
+        verify(inventoryService, times(1)).deductStockForOrder(variantId, 3);
     }
 
     @Test
@@ -152,13 +165,15 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("Checkout thất bại khi sản phẩm cá cảnh ngừng bán")
-    void checkout_whenProductInactive_shouldThrowIllegalArgumentException() {
+    @DisplayName("Checkout thất bại khi biến thể sản phẩm ngừng bán")
+    void checkout_whenVariantInactive_shouldThrowIllegalArgumentException() {
         UUID cartId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
+        UUID variantId = UUID.randomUUID();
 
         CartItem cartItem = CartItem.builder()
                 .productId(productId)
+                .variantId(variantId)
                 .productName("Cá Đã Hết Hàng")
                 .productPrice(BigDecimal.TEN)
                 .quantity(1)
@@ -168,10 +183,11 @@ class OrderServiceTest {
         cartItems.add(cartItem);
         Cart cart = Cart.builder().id(cartId).cartItems(cartItems).build();
 
-        Product product = Product.builder().id(productId).active(false).build();
+        Product product = Product.builder().id(productId).name("Cá Đã Hết Hàng").active(false).build();
+        ProductVariant variant = ProductVariant.builder().id(variantId).product(product).sku("OLD").active(false).build();
 
         when(cartRepository.findById(cartId)).thenReturn(Optional.of(cart));
-        when(productRepository.findById(productId)).thenReturn(Optional.of(product));
+        when(productVariantRepository.findById(variantId)).thenReturn(Optional.of(variant));
 
         CheckoutRequest request = CheckoutRequest.builder().cartId(cartId).build();
 
@@ -185,9 +201,11 @@ class OrderServiceTest {
     void checkout_whenInsufficientStock_shouldThrowInsufficientStockException() {
         UUID cartId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
+        UUID variantId = UUID.randomUUID();
 
         CartItem cartItem = CartItem.builder()
                 .productId(productId)
+                .variantId(variantId)
                 .productName("Cá Rồng")
                 .productPrice(new BigDecimal("5000000.00"))
                 .quantity(10)
@@ -197,12 +215,13 @@ class OrderServiceTest {
         cartItems.add(cartItem);
         Cart cart = Cart.builder().id(cartId).cartItems(cartItems).build();
 
-        Product product = Product.builder().id(productId).active(true).build();
+        Product product = Product.builder().id(productId).name("Cá Rồng").active(true).build();
+        ProductVariant variant = ProductVariant.builder().id(variantId).product(product).sku("RONG-L").active(true).build();
 
         when(cartRepository.findById(cartId)).thenReturn(Optional.of(cart));
-        when(productRepository.findById(productId)).thenReturn(Optional.of(product));
-        when(inventoryService.deductStockForOrder(productId, 10))
-                .thenThrow(new InsufficientStockException("Tồn kho không đủ cho sản phẩm: " + productId));
+        when(productVariantRepository.findById(variantId)).thenReturn(Optional.of(variant));
+        when(inventoryService.deductStockForOrder(variantId, 10))
+                .thenThrow(new InsufficientStockException("Tồn kho không đủ cho biến thể: " + variantId));
 
         CheckoutRequest request = CheckoutRequest.builder().cartId(cartId).build();
 
@@ -235,13 +254,15 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("Cập nhật trạng thái đơn sang CANCELLED thì hoàn tồn kho cho Inventory")
+    @DisplayName("Cập nhật trạng thái đơn sang CANCELLED thì hoàn tồn kho theo variantId")
     void updateOrderStatus_whenCancelled_shouldReturnStockToInventory() {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
+        UUID variantId = UUID.randomUUID();
 
         OrderItem item = OrderItem.builder()
                 .productId(productId)
+                .variantId(variantId)
                 .qty(5)
                 .unitPrice(BigDecimal.TEN)
                 .unitCostSnap(BigDecimal.ONE)
@@ -260,7 +281,7 @@ class OrderServiceTest {
         OrderResponse response = orderService.updateOrderStatus(orderId, OrderStatusEnum.CANCELLED);
 
         assertThat(response.status()).isEqualTo(OrderStatusEnum.CANCELLED);
-        verify(inventoryService, times(1)).returnStockForCancel(productId, 5, orderId);
+        verify(inventoryService, times(1)).returnStockForCancel(variantId, 5, orderId);
     }
 
     @Test

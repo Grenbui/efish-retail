@@ -1,7 +1,8 @@
 package com.retail.storeback.order.service;
 
 import com.retail.storeback.category.model.Product;
-import com.retail.storeback.category.repository.ProductRepository;
+import com.retail.storeback.category.model.ProductVariant;
+import com.retail.storeback.category.repository.ProductVariantRepository;
 import com.retail.storeback.inventory.service.InventoryService;
 import com.retail.storeback.order.model.Cart;
 import com.retail.storeback.order.model.CartItem;
@@ -32,7 +33,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final CartRepository cartRepository;
-    private final ProductRepository productRepository;
+    private final ProductVariantRepository productVariantRepository;
     private final InventoryService inventoryService;
     private final OrderMapper orderMapper;
 
@@ -67,20 +68,25 @@ public class OrderService {
                 .build();
 
         for (CartItem cartItem : cart.getCartItems()) {
-            Product product = productRepository.findById(cartItem.getProductId())
-                    .orElseThrow(() -> new EntityNotFoundException("Product not found with id: " + cartItem.getProductId()));
+            ProductVariant variant = productVariantRepository.findById(cartItem.getVariantId())
+                    .orElseThrow(() -> new EntityNotFoundException("Product variant not found with id: " + cartItem.getVariantId()));
 
-            if (!product.isActive()) {
-                throw new IllegalArgumentException("Product is no longer active for sale: " + product.getName());
+            Product product = variant.getProduct();
+            if (!variant.isActive() || (product != null && !product.isActive())) {
+                String name = product != null ? product.getName() : variant.getSku();
+                throw new IllegalArgumentException("Product is no longer active for sale: " + name);
             }
 
             // Deduct stock from Inventory Lite, returns current avgCost snapshot
-            BigDecimal unitCostSnap = inventoryService.deductStockForOrder(cartItem.getProductId(), cartItem.getQuantity());
+            BigDecimal unitCostSnap = inventoryService.deductStockForOrder(variant.getId(), cartItem.getQuantity());
 
             OrderItem orderItem = OrderItem.builder()
                     .order(order)
                     .productId(cartItem.getProductId())
+                    .variantId(variant.getId())
                     .productNameSnap(cartItem.getProductName())
+                    .skuSnap(variant.getSku())
+                    .variantNameSnap(cartItem.getVariantName() != null ? cartItem.getVariantName() : variant.getVariantName())
                     .qty(cartItem.getQuantity())
                     .unitPrice(cartItem.getProductPrice())
                     .unitCostSnap(unitCostSnap != null ? unitCostSnap : BigDecimal.ZERO)
@@ -144,7 +150,7 @@ public class OrderService {
         if (newStatus == OrderStatusEnum.CANCELLED) {
             // Restore inventory when order is cancelled
             for (OrderItem item : order.getOrderItems()) {
-                inventoryService.returnStockForCancel(item.getProductId(), item.getQty(), order.getId());
+                inventoryService.returnStockForCancel(item.getVariantId(), item.getQty(), order.getId());
             }
         }
 
