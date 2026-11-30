@@ -65,7 +65,6 @@ public class ProductService {
         product.setCategory(category);
 
         attachVariantsOnCreate(product, variantRequests);
-        syncLegacyFieldsFromDefaultVariant(product);
 
         Product savedProduct = productRepository.save(product);
         return productMapper.toResponse(savedProduct);
@@ -90,8 +89,6 @@ public class ProductService {
         } else if (hasLegacyVariantFields(productRequest)) {
             updateDefaultVariantFromLegacyFields(product, productRequest);
         }
-
-        syncLegacyFieldsFromDefaultVariant(product);
 
         Product updatedProduct = productRepository.save(product);
         return productMapper.toResponse(updatedProduct);
@@ -207,15 +204,6 @@ public class ProductService {
         }
         if (request.sellingPrice() != null) {
             defaultVariant.setSellingPrice(request.sellingPrice());
-        }
-    }
-
-    private void syncLegacyFieldsFromDefaultVariant(Product product) {
-        ProductVariant defaultVariant = product.getDefaultVariant();
-        if (defaultVariant != null) {
-            product.setSku(defaultVariant.getSku());
-            product.setSizeLabel(defaultVariant.getVariantName());
-            product.setSellingPrice(defaultVariant.getSellingPrice());
         }
     }
 }

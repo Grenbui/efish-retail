@@ -60,7 +60,7 @@ public interface ProductMapper {
     default BigDecimal resolveMinPrice(Product product) {
         List<BigDecimal> prices = extractVariantPrices(product);
         if (prices.isEmpty()) {
-            return product.getSellingPrice();
+            return null;
         }
         return prices.stream().min(BigDecimal::compareTo).orElse(null);
     }
@@ -68,7 +68,7 @@ public interface ProductMapper {
     default BigDecimal resolveMaxPrice(Product product) {
         List<BigDecimal> prices = extractVariantPrices(product);
         if (prices.isEmpty()) {
-            return product.getSellingPrice();
+            return null;
         }
         return prices.stream().max(BigDecimal::compareTo).orElse(null);
     }
