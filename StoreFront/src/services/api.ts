@@ -42,6 +42,7 @@ const MOCK_CATEGORIES: CategoryResponse[] = [
 ]
 
 const MOCK_PRODUCTS: ProductResponse[] = [
+  // Cá cảnh mới & bán chạy
   {
     productId: 'p01-uuid',
     categoryId: 'c101-uuid',
