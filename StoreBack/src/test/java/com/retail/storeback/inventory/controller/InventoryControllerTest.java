@@ -43,21 +43,21 @@ class InventoryControllerTest {
     @InjectMocks
     private InventoryController inventoryController;
 
-    private UUID productId;
+    private UUID variantId;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(inventoryController)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
-        productId = UUID.randomUUID();
+        variantId = UUID.randomUUID();
     }
 
     @Test
     @DisplayName("POST /api/inventory/import - Nhập kho chợ sỉ thành công trả về 200")
     void importFromMarket_whenValid_shouldReturn200() throws Exception {
         InventoryStockResponse response = InventoryStockResponse.builder()
-                .productId(productId)
+                .variantId(variantId)
                 .availableQty(50)
                 .avgCost(new BigDecimal("22000.00"))
                 .build();
@@ -66,20 +66,20 @@ class InventoryControllerTest {
 
         String jsonPayload = """
                 {
-                    "productId": "%s",
+                    "variantId": "%s",
                     "quantity": 50,
                     "unitCost": 22000.00,
                     "sourceName": "Sạp Năm Cá Cảnh",
                     "evidenceUrls": ["https://img.com/invoice1.jpg"],
                     "note": "Nhập đợt cá Guppy rồng đỏ"
                 }
-                """.formatted(productId);
+                """.formatted(variantId);
 
         mockMvc.perform(post("/api/inventory/import")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonPayload))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.productId").value(productId.toString()))
+                .andExpect(jsonPath("$.variantId").value(variantId.toString()))
                 .andExpect(jsonPath("$.availableQty").value(50))
                 .andExpect(jsonPath("$.avgCost").value(22000.00));
     }
@@ -89,11 +89,11 @@ class InventoryControllerTest {
     void importFromMarket_whenInvalidQuantity_shouldReturn400() throws Exception {
         String jsonPayload = """
                 {
-                    "productId": "%s",
+                    "variantId": "%s",
                     "quantity": 0,
                     "unitCost": 22000.00
                 }
-                """.formatted(productId);
+                """.formatted(variantId);
 
         mockMvc.perform(post("/api/inventory/import")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -102,18 +102,18 @@ class InventoryControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/inventory/import - Trả về 404 khi sản phẩm không tồn tại")
-    void importFromMarket_whenProductNotFound_shouldReturn404() throws Exception {
+    @DisplayName("POST /api/inventory/import - Trả về 404 khi biến thể không tồn tại")
+    void importFromMarket_whenVariantNotFound_shouldReturn404() throws Exception {
         when(inventoryService.importFromMarket(any(MarketImportRequest.class)))
-                .thenThrow(new EntityNotFoundException("Product not found"));
+                .thenThrow(new EntityNotFoundException("Product variant not found"));
 
         String jsonPayload = """
                 {
-                    "productId": "%s",
+                    "variantId": "%s",
                     "quantity": 10,
                     "unitCost": 20000.00
                 }
-                """.formatted(productId);
+                """.formatted(variantId);
 
         mockMvc.perform(post("/api/inventory/import")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -122,10 +122,10 @@ class InventoryControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/inventory/dead-loss - Ghi nhận cá chết thành công trả về 200")
+    @DisplayName("POST /api/inventory/dead-loss - Ghi nhận hao hụt thành công trả về 200")
     void recordDeadLoss_whenValid_shouldReturn200() throws Exception {
         InventoryStockResponse response = InventoryStockResponse.builder()
-                .productId(productId)
+                .variantId(variantId)
                 .availableQty(45)
                 .avgCost(new BigDecimal("22000.00"))
                 .build();
@@ -134,12 +134,12 @@ class InventoryControllerTest {
 
         String jsonPayload = """
                 {
-                    "productId": "%s",
+                    "variantId": "%s",
                     "quantity": 5,
                     "evidenceUrls": ["https://img.com/dead_evidence.jpg"],
                     "note": "Cá chết do sốc PH"
                 }
-                """.formatted(productId);
+                """.formatted(variantId);
 
         mockMvc.perform(post("/api/inventory/dead-loss")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -156,10 +156,10 @@ class InventoryControllerTest {
 
         String jsonPayload = """
                 {
-                    "productId": "%s",
+                    "variantId": "%s",
                     "quantity": 100
                 }
-                """.formatted(productId);
+                """.formatted(variantId);
 
         mockMvc.perform(post("/api/inventory/dead-loss")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -168,48 +168,48 @@ class InventoryControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/inventory/stock/{productId} - Tra cứu tồn kho thành công trả về 200")
+    @DisplayName("GET /api/inventory/stock/{variantId} - Tra cứu tồn kho thành công trả về 200")
     void getStock_whenExists_shouldReturn200() throws Exception {
         InventoryStockResponse response = InventoryStockResponse.builder()
-                .productId(productId)
+                .variantId(variantId)
                 .availableQty(30)
                 .avgCost(new BigDecimal("18000.00"))
                 .build();
 
-        when(inventoryService.getStock(productId)).thenReturn(response);
+        when(inventoryService.getStock(variantId)).thenReturn(response);
 
-        mockMvc.perform(get("/api/inventory/stock/{productId}", productId))
+        mockMvc.perform(get("/api/inventory/stock/{variantId}", variantId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.productId").value(productId.toString()))
+                .andExpect(jsonPath("$.variantId").value(variantId.toString()))
                 .andExpect(jsonPath("$.availableQty").value(30))
                 .andExpect(jsonPath("$.avgCost").value(18000.00));
     }
 
     @Test
-    @DisplayName("GET /api/inventory/stock/{productId} - Trả về 404 khi không tìm thấy tồn kho")
+    @DisplayName("GET /api/inventory/stock/{variantId} - Trả về 404 khi không tìm thấy tồn kho")
     void getStock_whenNotExists_shouldReturn404() throws Exception {
-        when(inventoryService.getStock(productId))
+        when(inventoryService.getStock(variantId))
                 .thenThrow(new EntityNotFoundException("Stock not found"));
 
-        mockMvc.perform(get("/api/inventory/stock/{productId}", productId))
+        mockMvc.perform(get("/api/inventory/stock/{variantId}", variantId))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    @DisplayName("GET /api/inventory/logs/{productId} - Tra cứu lịch sử kho trả về 200")
-    void getLogsByProductId_shouldReturn200() throws Exception {
+    @DisplayName("GET /api/inventory/logs/{variantId} - Tra cứu lịch sử kho trả về 200")
+    void getLogsByVariantId_shouldReturn200() throws Exception {
         InventoryLogResponse logItem = InventoryLogResponse.builder()
                 .id(UUID.randomUUID())
-                .productId(productId)
+                .variantId(variantId)
                 .changeType(InventoryChangeType.IMPORT_MARKET)
                 .qtyChange(50)
                 .unitCost(new BigDecimal("20000.00"))
                 .createdAt(Instant.now())
                 .build();
 
-        when(inventoryService.getLogsByProductId(productId)).thenReturn(List.of(logItem));
+        when(inventoryService.getLogsByVariantId(variantId)).thenReturn(List.of(logItem));
 
-        mockMvc.perform(get("/api/inventory/logs/{productId}", productId))
+        mockMvc.perform(get("/api/inventory/logs/{variantId}", variantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].changeType").value("IMPORT_MARKET"))
                 .andExpect(jsonPath("$[0].qtyChange").value(50));

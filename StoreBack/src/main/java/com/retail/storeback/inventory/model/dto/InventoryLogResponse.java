@@ -11,7 +11,7 @@ import java.util.UUID;
 @Builder
 public record InventoryLogResponse(
         UUID id,
-        UUID productId,
+        UUID variantId,
         InventoryChangeType changeType,
         int qtyChange,
         BigDecimal unitCost,

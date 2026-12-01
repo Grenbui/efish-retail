@@ -63,14 +63,14 @@ export const CartPage: React.FC<CartPageProps> = ({
   const [orderId, setOrderId] = useState('')
 
   // Cart operations
-  const handleUpdateQuantity = (productId: string, quantity: number) => {
+  const handleUpdateQuantity = (variantId: string, quantity: number) => {
     setCart((prevCart) => {
       let updatedItems: CartItemResponse[]
       if (quantity <= 0) {
-        updatedItems = prevCart.items.filter((i) => i.productId !== productId)
+        updatedItems = prevCart.items.filter((i) => i.variantId !== variantId)
       } else {
         updatedItems = prevCart.items.map((item) => {
-          if (item.productId === productId) {
+          if (item.variantId === variantId) {
             return {
               ...item,
               quantity,
@@ -95,7 +95,7 @@ export const CartPage: React.FC<CartPageProps> = ({
 
   const handleConfirmDelete = () => {
     if (itemToDelete) {
-      handleUpdateQuantity(itemToDelete.productId, 0)
+      handleUpdateQuantity(itemToDelete.variantId, 0)
       toast.success(`Đã xóa "${itemToDelete.productName}" khỏi giỏ hàng`)
       setItemToDelete(null)
     }
@@ -267,9 +267,9 @@ export const CartPage: React.FC<CartPageProps> = ({
                             {item.productName}
                           </h3>
 
-                          {item.sizeLabel && (
+                          {item.variantName && (
                             <p className="text-xs text-slate-500 mt-0.5">
-                              Kích thước: <span className="font-medium text-slate-700">{item.sizeLabel}</span>
+                              Phân loại: <span className="font-medium text-slate-700">{item.variantName}</span>
                             </p>
                           )}
 
@@ -293,11 +293,11 @@ export const CartPage: React.FC<CartPageProps> = ({
                               if (item.quantity <= 1) {
                                 setItemToDelete(item)
                               } else {
-                                handleUpdateQuantity(item.productId, item.quantity - 1)
+                                handleUpdateQuantity(item.variantId, item.quantity - 1)
                               }
                             }}
                             onIncrease={() => {
-                              handleUpdateQuantity(item.productId, item.quantity + 1)
+                              handleUpdateQuantity(item.variantId, item.quantity + 1)
                             }}
                             size="md"
                           />

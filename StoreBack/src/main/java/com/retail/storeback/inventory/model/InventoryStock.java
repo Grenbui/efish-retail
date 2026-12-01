@@ -17,8 +17,8 @@ import java.util.UUID;
 public class InventoryStock {
 
     @Id
-    @Column(name = "product_id", nullable = false, updatable = false)
-    private UUID productId;
+    @Column(name = "variant_id", nullable = false, updatable = false)
+    private UUID variantId;
 
     @Column(name = "available_qty", nullable = false)
     @Builder.Default

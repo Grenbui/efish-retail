@@ -10,7 +10,7 @@ import java.util.UUID;
 @Repository
 public interface InventoryLogRepository extends JpaRepository<InventoryLog, UUID> {
 
-    List<InventoryLog> findByProductIdOrderByCreatedAtDesc(UUID productId);
+    List<InventoryLog> findByVariantIdOrderByCreatedAtDesc(UUID variantId);
 
     List<InventoryLog> findByReferenceId(UUID referenceId);
 }

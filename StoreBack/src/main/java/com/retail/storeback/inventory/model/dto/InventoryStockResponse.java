@@ -8,7 +8,7 @@ import java.util.UUID;
 
 @Builder
 public record InventoryStockResponse(
-        UUID productId,
+        UUID variantId,
         int availableQty,
         BigDecimal avgCost,
         Long version,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { ArrowLeft, ChevronRight, Home } from 'lucide-react'
-import type { ProductWithStock, CartResponse, CartItemResponse } from '@/types'
+import type { ProductWithStock, ProductVariantResponse, CartResponse, CartItemResponse } from '@/types'
 import { apiService } from '@/services/api'
 import { Header } from '@/components/common/Header'
 import { MiniCartDrawer } from '@/components/cart/MiniCartDrawer'
@@ -30,6 +30,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   onOpenCart: externalOnOpenCart,
 }) => {
   const [product, setProduct] = useState<ProductWithStock | null>(null)
+  const [activeVariant, setActiveVariant] = useState<ProductVariantResponse | undefined>(undefined)
   const [isLoading, setIsLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [isCartOpen, setIsCartOpen] = useState(false)
@@ -57,24 +58,26 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   // Cart handler
   const handleAddToCart = (
     productToAdd: ProductWithStock,
+    variant: ProductVariantResponse,
     quantityToAdd: number = 1
   ): boolean | { success: boolean; message?: string } => {
-    if (productToAdd.availableQty <= 0) {
-      return { success: false, message: 'Sản phẩm đã hết hàng trong kho' }
+    const maxStock = variant.availableQty ?? productToAdd.availableQty
+    if (maxStock <= 0) {
+      return { success: false, message: 'Phân loại này đã hết hàng trong kho' }
     }
 
-    const existingItem = cart.items.find((i) => i.productId === productToAdd.productId)
+    const existingItem = cart.items.find((i) => i.variantId === variant.variantId)
     const currentQtyInCart = existingItem ? existingItem.quantity : 0
-    if (currentQtyInCart + quantityToAdd > productToAdd.availableQty) {
+    if (currentQtyInCart + quantityToAdd > maxStock) {
       return {
         success: false,
-        message: `Chỉ còn tối đa ${productToAdd.availableQty} sản phẩm trong kho (Đã có ${currentQtyInCart} trong giỏ)`,
+        message: `Chỉ còn tối đa ${maxStock} sản phẩm trong kho (Đã có ${currentQtyInCart} trong giỏ)`,
       }
     }
 
     setCart((prevCart) => {
       const existingIndex = prevCart.items.findIndex(
-        (i) => i.productId === productToAdd.productId
+        (i) => i.variantId === variant.variantId
       )
 
       let updatedItems: CartItemResponse[]
@@ -92,12 +95,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         const newItem: CartItemResponse = {
           cartItemId: 'item-' + Math.random().toString(36).substring(2, 9),
           productId: productToAdd.productId,
+          variantId: variant.variantId,
           productName: productToAdd.productName,
-          productPrice: productToAdd.sellingPrice,
+          variantName: variant.variantName,
+          productPrice: variant.sellingPrice,
           quantity: quantityToAdd,
-          subTotal: quantityToAdd * productToAdd.sellingPrice,
-          imageUrl: productToAdd.imageUrl,
-          sizeLabel: productToAdd.sizeLabel,
+          subTotal: quantityToAdd * variant.sellingPrice,
+          imageUrl: variant.imageUrl || productToAdd.imageUrl,
         }
         updatedItems = [newItem, ...prevCart.items]
       }
@@ -116,14 +120,14 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     return { success: true }
   }
 
-  const handleUpdateCartQty = (targetProductId: string, quantity: number) => {
+  const handleUpdateCartQty = (targetVariantId: string, quantity: number) => {
     setCart((prevCart) => {
       let updatedItems: CartItemResponse[]
       if (quantity <= 0) {
-        updatedItems = prevCart.items.filter((i) => i.productId !== targetProductId)
+        updatedItems = prevCart.items.filter((i) => i.variantId !== targetVariantId)
       } else {
         updatedItems = prevCart.items.map((item) => {
-          if (item.productId === targetProductId) {
+          if (item.variantId === targetVariantId) {
             return {
               ...item,
               quantity,
@@ -146,8 +150,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     })
   }
 
-  const handleRemoveFromCart = (targetProductId: string) => {
-    handleUpdateCartQty(targetProductId, 0)
+  const handleRemoveFromCart = (targetVariantId: string) => {
+    handleUpdateCartQty(targetVariantId, 0)
   }
 
   return (
@@ -219,15 +223,20 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 items-start">
               {/* Left Column: Big Product Image */}
               <ProductDetailImage
-                imageUrl={product.imageUrl}
+                imageUrl={activeVariant?.imageUrl || product.imageUrl}
                 productName={product.productName}
-                isOutOfStock={product.availableQty <= 0 || !product.active}
+                isOutOfStock={
+                  (activeVariant?.availableQty ?? product.availableQty) <= 0 ||
+                  !product.active ||
+                  (activeVariant ? !activeVariant.active : false)
+                }
               />
 
-              {/* Right Column: Information, Pricing, Size, Actions */}
+              {/* Right Column: Information, Pricing, Variant, Actions */}
               <ProductDetailInfo
                 product={product}
                 onAddToCart={handleAddToCart}
+                onVariantChange={setActiveVariant}
               />
             </div>
           )}

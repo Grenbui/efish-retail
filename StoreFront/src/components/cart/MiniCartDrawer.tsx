@@ -106,9 +106,9 @@ export const MiniCartDrawer: React.FC<MiniCartDrawerProps> = ({
                           </button>
                         </div>
 
-                        {item.sizeLabel && (
+                        {item.variantName && (
                           <span className="inline-block text-[11px] text-sky-700 font-medium mt-0.5">
-                            {item.sizeLabel}
+                            {item.variantName}
                           </span>
                         )}
 
@@ -123,13 +123,13 @@ export const MiniCartDrawer: React.FC<MiniCartDrawerProps> = ({
                           size="sm"
                           quantity={item.quantity}
                           max={99}
-                          onIncrease={() => onUpdateQuantity(item.productId, item.quantity + 1)}
+                          onIncrease={() => onUpdateQuantity(item.variantId, item.quantity + 1)}
                           onDecrease={() => {
                             if (item.quantity === 1) {
                               // Nếu đang là 1 mà bấm giảm -> kích hoạt hộp thoại xác nhận xóa
                               setItemToDelete(item)
                             } else {
-                              onUpdateQuantity(item.productId, item.quantity - 1)
+                              onUpdateQuantity(item.variantId, item.quantity - 1)
                             }
                           }}
                         />
@@ -197,7 +197,7 @@ export const MiniCartDrawer: React.FC<MiniCartDrawerProps> = ({
             <AlertDialogAction
               onClick={() => {
                 if (itemToDelete) {
-                  onRemoveItem(itemToDelete.productId)
+                  onRemoveItem(itemToDelete.variantId)
                   setItemToDelete(null)
                 }
               }}

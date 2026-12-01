@@ -1,7 +1,8 @@
 package com.retail.storeback.order.service;
 
 import com.retail.storeback.category.model.Product;
-import com.retail.storeback.category.repository.ProductRepository;
+import com.retail.storeback.category.model.ProductVariant;
+import com.retail.storeback.category.repository.ProductVariantRepository;
 import com.retail.storeback.order.model.Cart;
 import com.retail.storeback.order.model.CartItem;
 import com.retail.storeback.order.model.dto.CartItemRequest;
@@ -34,7 +35,7 @@ class CartServiceTest {
     private CartRepository cartRepository;
 
     @Mock
-    private ProductRepository productRepository;
+    private ProductVariantRepository productVariantRepository;
 
     private final CartMapper cartMapper = new CartMapperImpl();
 
@@ -42,7 +43,7 @@ class CartServiceTest {
 
     @BeforeEach
     void setUp() {
-        cartService = new CartService(cartRepository, productRepository, cartMapper);
+        cartService = new CartService(cartRepository, productVariantRepository, cartMapper);
     }
 
     @Test
@@ -75,25 +76,33 @@ class CartServiceTest {
     }
 
     @Test
-    @DisplayName("Thêm cá cảnh vào giỏ hàng thành công khi sản phẩm chưa có trong giỏ")
+    @DisplayName("Thêm biến thể sản phẩm vào giỏ hàng thành công khi chưa có trong giỏ")
     void addItemToCart_whenNewItem_shouldAddToCart() {
         UUID cartId = UUID.randomUUID();
         Cart cart = Cart.builder().id(cartId).cartItems(new ArrayList<>()).build();
 
         UUID productId = UUID.randomUUID();
+        UUID variantId = UUID.randomUUID();
         Product product = Product.builder()
                 .id(productId)
                 .name("Cá Bảy Màu Koi")
+                .active(true)
+                .build();
+        ProductVariant variant = ProductVariant.builder()
+                .id(variantId)
+                .product(product)
+                .sku("GUP-KOI-M")
+                .variantName("Size M")
                 .sellingPrice(new BigDecimal("40000.00"))
                 .active(true)
                 .build();
 
         when(cartRepository.findById(cartId)).thenReturn(Optional.of(cart));
-        when(productRepository.findById(productId)).thenReturn(Optional.of(product));
+        when(productVariantRepository.findById(variantId)).thenReturn(Optional.of(variant));
         when(cartRepository.save(any(Cart.class))).thenAnswer(i -> i.getArgument(0));
 
         CartItemRequest request = CartItemRequest.builder()
-                .productId(productId)
+                .variantId(variantId)
                 .quantity(2)
                 .build();
 
@@ -101,22 +110,73 @@ class CartServiceTest {
 
         assertThat(response).isNotNull();
         assertThat(response.items()).hasSize(1);
+        assertThat(response.items().get(0).variantId()).isEqualTo(variantId);
         assertThat(response.items().get(0).productName()).isEqualTo("Cá Bảy Màu Koi");
+        assertThat(response.items().get(0).variantName()).isEqualTo("Size M");
         assertThat(response.items().get(0).quantity()).isEqualTo(2);
         assertThat(response.totalAmount()).isEqualByComparingTo(new BigDecimal("80000.00"));
         assertThat(response.totalQuantity()).isEqualTo(2);
     }
 
     @Test
-    @DisplayName("Thêm cá cảnh đã có trong giỏ hàng thì cộng dồn số lượng")
+    @DisplayName("Thêm hai biến thể khác nhau của cùng một sản phẩm tạo thành 2 dòng riêng trong giỏ")
+    void addItemToCart_whenDifferentVariantsOfSameProduct_shouldKeepSeparateItems() {
+        UUID cartId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID variantSId = UUID.randomUUID();
+        UUID variantMId = UUID.randomUUID();
+
+        CartItem existingS = CartItem.builder()
+                .id(UUID.randomUUID())
+                .productId(productId)
+                .variantId(variantSId)
+                .productName("Cám Tetra")
+                .variantName("Hũ 50g")
+                .productPrice(new BigDecimal("50000.00"))
+                .quantity(1)
+                .build();
+        ArrayList<CartItem> items = new ArrayList<>();
+        items.add(existingS);
+        Cart cart = Cart.builder().id(cartId).cartItems(items).build();
+        existingS.setCart(cart);
+
+        Product product = Product.builder().id(productId).name("Cám Tetra").active(true).build();
+        ProductVariant variantM = ProductVariant.builder()
+                .id(variantMId)
+                .product(product)
+                .sku("FOOD-100G")
+                .variantName("Hũ 100g")
+                .sellingPrice(new BigDecimal("90000.00"))
+                .active(true)
+                .build();
+
+        when(cartRepository.findById(cartId)).thenReturn(Optional.of(cart));
+        when(productVariantRepository.findById(variantMId)).thenReturn(Optional.of(variantM));
+        when(cartRepository.save(any(Cart.class))).thenAnswer(i -> i.getArgument(0));
+
+        CartResponse response = cartService.addItemToCart(cartId, CartItemRequest.builder()
+                .variantId(variantMId)
+                .quantity(2)
+                .build());
+
+        assertThat(response.items()).hasSize(2);
+        assertThat(response.totalQuantity()).isEqualTo(3);
+        assertThat(response.totalAmount()).isEqualByComparingTo(new BigDecimal("230000.00"));
+    }
+
+    @Test
+    @DisplayName("Thêm biến thể đã có trong giỏ hàng thì cộng dồn số lượng")
     void addItemToCart_whenExistingItem_shouldIncrementQuantity() {
         UUID cartId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
+        UUID variantId = UUID.randomUUID();
 
         CartItem existingItem = CartItem.builder()
                 .id(UUID.randomUUID())
                 .productId(productId)
+                .variantId(variantId)
                 .productName("Cá Neon")
+                .variantName("Size S")
                 .productPrice(new BigDecimal("10000.00"))
                 .quantity(3)
                 .build();
@@ -126,19 +186,22 @@ class CartServiceTest {
         Cart cart = Cart.builder().id(cartId).cartItems(items).build();
         existingItem.setCart(cart);
 
-        Product product = Product.builder()
-                .id(productId)
-                .name("Cá Neon")
+        Product product = Product.builder().id(productId).name("Cá Neon").active(true).build();
+        ProductVariant variant = ProductVariant.builder()
+                .id(variantId)
+                .product(product)
+                .sku("NEON-S")
+                .variantName("Size S")
                 .sellingPrice(new BigDecimal("10000.00"))
                 .active(true)
                 .build();
 
         when(cartRepository.findById(cartId)).thenReturn(Optional.of(cart));
-        when(productRepository.findById(productId)).thenReturn(Optional.of(product));
+        when(productVariantRepository.findById(variantId)).thenReturn(Optional.of(variant));
         when(cartRepository.save(any(Cart.class))).thenAnswer(i -> i.getArgument(0));
 
         CartItemRequest request = CartItemRequest.builder()
-                .productId(productId)
+                .variantId(variantId)
                 .quantity(5)
                 .build();
 
@@ -154,7 +217,7 @@ class CartServiceTest {
     void addItemToCart_whenQuantityInvalid_shouldThrowIllegalArgumentException() {
         UUID cartId = UUID.randomUUID();
         CartItemRequest request = CartItemRequest.builder()
-                .productId(UUID.randomUUID())
+                .variantId(UUID.randomUUID())
                 .quantity(0)
                 .build();
 
@@ -164,24 +227,28 @@ class CartServiceTest {
     }
 
     @Test
-    @DisplayName("Thêm vào giỏ hàng thất bại khi sản phẩm ngừng bán (active = false)")
-    void addItemToCart_whenProductInactive_shouldThrowIllegalArgumentException() {
+    @DisplayName("Thêm vào giỏ hàng thất bại khi biến thể ngừng bán (active = false)")
+    void addItemToCart_whenVariantInactive_shouldThrowIllegalArgumentException() {
         UUID cartId = UUID.randomUUID();
         Cart cart = Cart.builder().id(cartId).cartItems(new ArrayList<>()).build();
 
         UUID productId = UUID.randomUUID();
-        Product product = Product.builder()
-                .id(productId)
-                .name("Cá Ngừng Bán")
+        UUID variantId = UUID.randomUUID();
+        Product product = Product.builder().id(productId).name("Cá Ngừng Bán").active(true).build();
+        ProductVariant variant = ProductVariant.builder()
+                .id(variantId)
+                .product(product)
+                .sku("INACTIVE-SKU")
+                .variantName("Size M")
                 .sellingPrice(BigDecimal.TEN)
                 .active(false)
                 .build();
 
         when(cartRepository.findById(cartId)).thenReturn(Optional.of(cart));
-        when(productRepository.findById(productId)).thenReturn(Optional.of(product));
+        when(productVariantRepository.findById(variantId)).thenReturn(Optional.of(variant));
 
         CartItemRequest request = CartItemRequest.builder()
-                .productId(productId)
+                .variantId(variantId)
                 .quantity(1)
                 .build();
 
@@ -199,6 +266,7 @@ class CartServiceTest {
         CartItem item = CartItem.builder()
                 .id(cartItemId)
                 .productId(UUID.randomUUID())
+                .variantId(UUID.randomUUID())
                 .productName("Cá Guppy")
                 .productPrice(new BigDecimal("50000.00"))
                 .quantity(2)
@@ -226,6 +294,7 @@ class CartServiceTest {
         CartItem item = CartItem.builder()
                 .id(cartItemId)
                 .productId(UUID.randomUUID())
+                .variantId(UUID.randomUUID())
                 .productName("Cá Guppy")
                 .productPrice(BigDecimal.TEN)
                 .quantity(2)
@@ -253,6 +322,7 @@ class CartServiceTest {
         CartItem item = CartItem.builder()
                 .id(cartItemId)
                 .productId(UUID.randomUUID())
+                .variantId(UUID.randomUUID())
                 .productName("Cá")
                 .productPrice(BigDecimal.TEN)
                 .quantity(1)
@@ -275,8 +345,8 @@ class CartServiceTest {
     void clearCart_whenCalled_shouldClearAllItems() {
         UUID cartId = UUID.randomUUID();
 
-        CartItem item1 = CartItem.builder().id(UUID.randomUUID()).productId(UUID.randomUUID()).productPrice(BigDecimal.TEN).quantity(1).build();
-        CartItem item2 = CartItem.builder().id(UUID.randomUUID()).productId(UUID.randomUUID()).productPrice(BigDecimal.TEN).quantity(2).build();
+        CartItem item1 = CartItem.builder().id(UUID.randomUUID()).productId(UUID.randomUUID()).variantId(UUID.randomUUID()).productPrice(BigDecimal.TEN).quantity(1).build();
+        CartItem item2 = CartItem.builder().id(UUID.randomUUID()).productId(UUID.randomUUID()).variantId(UUID.randomUUID()).productPrice(BigDecimal.TEN).quantity(2).build();
 
         ArrayList<CartItem> items = new ArrayList<>();
         items.add(item1);

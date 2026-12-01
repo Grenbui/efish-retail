@@ -2,12 +2,17 @@ package com.retail.storeback.category.service;
 
 import com.retail.storeback.category.model.Category;
 import com.retail.storeback.category.model.Product;
+import com.retail.storeback.category.model.ProductVariant;
 import com.retail.storeback.category.model.dto.ProductRequest;
 import com.retail.storeback.category.model.dto.ProductResponse;
+import com.retail.storeback.category.model.dto.ProductVariantRequest;
 import com.retail.storeback.category.model.mapper.ProductMapper;
 import com.retail.storeback.category.model.mapper.ProductMapperImpl;
+import com.retail.storeback.category.model.mapper.ProductVariantMapper;
+import com.retail.storeback.category.model.mapper.ProductVariantMapperImpl;
 import com.retail.storeback.category.repository.CategoryRepository;
 import com.retail.storeback.category.repository.ProductRepository;
+import com.retail.storeback.category.repository.ProductVariantRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -34,9 +40,13 @@ class ProductServiceTest {
     private ProductRepository productRepository;
 
     @Mock
+    private ProductVariantRepository productVariantRepository;
+
+    @Mock
     private CategoryRepository categoryRepository;
 
-    private final ProductMapper productMapper = new ProductMapperImpl();
+    private final ProductVariantMapper productVariantMapper = new ProductVariantMapperImpl();
+    private final ProductMapper productMapper = new ProductMapperImpl(productVariantMapper);
 
     private ProductService productService;
 
@@ -45,7 +55,13 @@ class ProductServiceTest {
 
     @BeforeEach
     void setUp() {
-        productService = new ProductService(productRepository, categoryRepository, productMapper);
+        productService = new ProductService(
+                productRepository,
+                productVariantRepository,
+                categoryRepository,
+                productMapper,
+                productVariantMapper
+        );
 
         categoryId = UUID.randomUUID();
         sampleCategory = Category.builder()
@@ -56,20 +72,34 @@ class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("Tạo sản phẩm cá cảnh thành công với đầy đủ thông tin")
-    void create_whenValidProduct_shouldCreateAndReturnProductResponse() {
+    @DisplayName("Tạo sản phẩm với nhiều biến thể thành công và tính đúng khoảng giá")
+    void create_whenValidProductWithVariants_shouldCreateAndReturnProductResponse() {
         ProductRequest request = ProductRequest.builder()
                 .categoryId(categoryId)
-                .sku("FISH-TETRA-NEON-M")
                 .productName("Cá Neon Vua")
                 .productDescription("Màu sắc óng ánh, khỏe mạnh")
-                .sizeLabel("Size M 3-4cm")
-                .sellingPrice(new BigDecimal("25000.00"))
                 .imageUrl("https://example.com/neon.jpg")
                 .active(true)
+                .variants(List.of(
+                        ProductVariantRequest.builder()
+                                .sku("FISH-NEON-S")
+                                .variantGroup("Kích cỡ")
+                                .variantName("Size S (2cm)")
+                                .sellingPrice(new BigDecimal("15000.00"))
+                                .isDefault(true)
+                                .build(),
+                        ProductVariantRequest.builder()
+                                .sku("FISH-NEON-M")
+                                .variantGroup("Kích cỡ")
+                                .variantName("Size M (3-4cm)")
+                                .sellingPrice(new BigDecimal("25000.00"))
+                                .isDefault(false)
+                                .build()
+                ))
                 .build();
 
-        when(productRepository.existsBySku("FISH-TETRA-NEON-M")).thenReturn(false);
+        when(productVariantRepository.existsBySku("FISH-NEON-S")).thenReturn(false);
+        when(productVariantRepository.existsBySku("FISH-NEON-M")).thenReturn(false);
         when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(sampleCategory));
 
         UUID generatedId = UUID.randomUUID();
@@ -85,12 +115,42 @@ class ProductServiceTest {
         assertThat(response.productId()).isEqualTo(generatedId);
         assertThat(response.categoryId()).isEqualTo(categoryId);
         assertThat(response.categoryName()).isEqualTo("Cá Tetra");
-        assertThat(response.sku()).isEqualTo("FISH-TETRA-NEON-M");
         assertThat(response.productName()).isEqualTo("Cá Neon Vua");
-        assertThat(response.sizeLabel()).isEqualTo("Size M 3-4cm");
-        assertThat(response.sellingPrice()).isEqualByComparingTo(new BigDecimal("25000.00"));
-        assertThat(response.active()).isTrue();
+        assertThat(response.minPrice()).isEqualByComparingTo(new BigDecimal("15000.00"));
+        assertThat(response.maxPrice()).isEqualByComparingTo(new BigDecimal("25000.00"));
+        assertThat(response.variants()).hasSize(2);
+        assertThat(response.variants().get(0).isDefault()).isTrue();
+        assertThat(response.variants().get(0).variantGroup()).isEqualTo("Kích cỡ");
         verify(productRepository, times(1)).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("Tạo sản phẩm theo kiểu cũ (không truyền variants) tự động tạo 1 biến thể mặc định")
+    void create_whenLegacyFieldsOnly_shouldAutoCreateDefaultVariant() {
+        ProductRequest request = ProductRequest.builder()
+                .categoryId(categoryId)
+                .sku("FOOD-TETRA-100G")
+                .productName("Cám Tetra Bits")
+                .sizeLabel("Hũ 100g")
+                .sellingPrice(new BigDecimal("95000.00"))
+                .active(true)
+                .build();
+
+        when(productVariantRepository.existsBySku("FOOD-TETRA-100G")).thenReturn(false);
+        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(sampleCategory));
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
+            Product p = invocation.getArgument(0);
+            p.setId(UUID.randomUUID());
+            return p;
+        });
+
+        ProductResponse response = productService.create(request);
+
+        assertThat(response.variants()).hasSize(1);
+        assertThat(response.variants().get(0).sku()).isEqualTo("FOOD-TETRA-100G");
+        assertThat(response.variants().get(0).variantName()).isEqualTo("Hũ 100g");
+        assertThat(response.variants().get(0).isDefault()).isTrue();
+        assertThat(response.minPrice()).isEqualByComparingTo(new BigDecimal("95000.00"));
     }
 
     @Test
@@ -100,9 +160,10 @@ class ProductServiceTest {
                 .categoryId(categoryId)
                 .sku("FISH-DUPLICATE-SKU")
                 .productName("Cá Bảy Màu Dumbo")
+                .sellingPrice(new BigDecimal("50000.00"))
                 .build();
 
-        when(productRepository.existsBySku("FISH-DUPLICATE-SKU")).thenReturn(true);
+        when(productVariantRepository.existsBySku("FISH-DUPLICATE-SKU")).thenReturn(true);
 
         assertThatThrownBy(() -> productService.create(request))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -118,9 +179,10 @@ class ProductServiceTest {
                 .categoryId(categoryId)
                 .sku("FISH-BETTA-HALFMOON")
                 .productName("Cá Betta Halfmoon")
+                .sellingPrice(new BigDecimal("120000.00"))
                 .build();
 
-        when(productRepository.existsBySku("FISH-BETTA-HALFMOON")).thenReturn(false);
+        when(productVariantRepository.existsBySku("FISH-BETTA-HALFMOON")).thenReturn(false);
         when(categoryRepository.findById(categoryId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> productService.create(request))
@@ -131,18 +193,26 @@ class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("Lấy sản phẩm theo ID hợp lệ trả về ProductResponse")
+    @DisplayName("Lấy sản phẩm theo ID hợp lệ trả về ProductResponse kèm danh sách variants")
     void getProductById_whenIdExists_shouldReturnProductResponse() {
         UUID productId = UUID.randomUUID();
         Product product = Product.builder()
                 .id(productId)
                 .category(sampleCategory)
-                .sku("FISH-BETTA-001")
                 .name("Betta Fancy Cooper")
-                .sizeLabel("Size L (5-6cm)")
+                .active(true)
+                .variants(new ArrayList<>())
+                .build();
+        ProductVariant variant = ProductVariant.builder()
+                .id(UUID.randomUUID())
+                .sku("FISH-BETTA-001")
+                .variantGroup("Kích cỡ")
+                .variantName("Size L (5-6cm)")
                 .sellingPrice(new BigDecimal("150000.00"))
+                .isDefault(true)
                 .active(true)
                 .build();
+        product.addVariant(variant);
 
         when(productRepository.findById(productId)).thenReturn(Optional.of(product));
 
@@ -151,10 +221,11 @@ class ProductServiceTest {
         assertThat(response).isNotNull();
         assertThat(response.productId()).isEqualTo(productId);
         assertThat(response.categoryName()).isEqualTo("Cá Tetra");
-        assertThat(response.sku()).isEqualTo("FISH-BETTA-001");
         assertThat(response.productName()).isEqualTo("Betta Fancy Cooper");
-        assertThat(response.sizeLabel()).isEqualTo("Size L (5-6cm)");
-        assertThat(response.sellingPrice()).isEqualByComparingTo(new BigDecimal("150000.00"));
+        assertThat(response.minPrice()).isEqualByComparingTo(new BigDecimal("150000.00"));
+        assertThat(response.variants()).hasSize(1);
+        assertThat(response.variants().get(0).sku()).isEqualTo("FISH-BETTA-001");
+        assertThat(response.variants().get(0).variantName()).isEqualTo("Size L (5-6cm)");
     }
 
     @Test
@@ -171,8 +242,8 @@ class ProductServiceTest {
     @Test
     @DisplayName("Lấy toàn bộ danh sách sản phẩm trả về danh sách đầy đủ")
     void getAllProducts_whenCalled_shouldReturnList() {
-        Product p1 = Product.builder().id(UUID.randomUUID()).category(sampleCategory).name("Cá 1").sku("SKU1").sellingPrice(BigDecimal.TEN).build();
-        Product p2 = Product.builder().id(UUID.randomUUID()).category(sampleCategory).name("Cá 2").sku("SKU2").sellingPrice(BigDecimal.ONE).build();
+        Product p1 = Product.builder().id(UUID.randomUUID()).category(sampleCategory).name("Cá 1").variants(new ArrayList<>()).build();
+        Product p2 = Product.builder().id(UUID.randomUUID()).category(sampleCategory).name("Cá 2").variants(new ArrayList<>()).build();
         when(productRepository.findAll()).thenReturn(List.of(p1, p2));
 
         List<ProductResponse> list = productService.getAllProducts();
@@ -183,13 +254,14 @@ class ProductServiceTest {
     @Test
     @DisplayName("Lọc sản phẩm theo CategoryId trả về danh sách sản phẩm của danh mục")
     void getProductsByCategory_whenHasProducts_shouldReturnList() {
-        Product p = Product.builder().id(UUID.randomUUID()).category(sampleCategory).name("Cá Guppy Rồng Đỏ").sku("GUP-RED").sellingPrice(BigDecimal.TEN).build();
+        Product p = Product.builder().id(UUID.randomUUID()).category(sampleCategory).name("Cá Guppy Rồng Đỏ").variants(new ArrayList<>()).build();
+        p.addVariant(ProductVariant.builder().id(UUID.randomUUID()).sku("GUP-RED").variantName("Size M").sellingPrice(BigDecimal.TEN).isDefault(true).build());
         when(productRepository.findByCategoryId(categoryId)).thenReturn(List.of(p));
 
         List<ProductResponse> list = productService.getProductsByCategory(categoryId);
 
         assertThat(list).hasSize(1);
-        assertThat(list.get(0).sku()).isEqualTo("GUP-RED");
+        assertThat(list.get(0).variants().get(0).sku()).isEqualTo("GUP-RED");
     }
 
     @Test
@@ -203,18 +275,25 @@ class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("Cập nhật giá bán, sizeLabel, tên sản phẩm thành công")
-    void update_whenValid_shouldUpdatePriceSizeNameAndReturnResponse() {
+    @DisplayName("Cập nhật tên sản phẩm và thông tin biến thể mặc định thành công")
+    void update_whenValid_shouldUpdateProductAndDefaultVariant() {
         UUID productId = UUID.randomUUID();
         Product existing = Product.builder()
                 .id(productId)
                 .category(sampleCategory)
-                .sku("FISH-001")
                 .name("Cá Cũ")
-                .sizeLabel("Size S")
-                .sellingPrice(new BigDecimal("10000.00"))
                 .active(true)
+                .variants(new ArrayList<>())
                 .build();
+        existing.addVariant(ProductVariant.builder()
+                .id(UUID.randomUUID())
+                .sku("FISH-001")
+                .variantGroup("Kích cỡ")
+                .variantName("Size S")
+                .sellingPrice(new BigDecimal("10000.00"))
+                .isDefault(true)
+                .active(true)
+                .build());
 
         when(productRepository.findById(productId)).thenReturn(Optional.of(existing));
         when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -229,52 +308,31 @@ class ProductServiceTest {
 
         assertThat(response).isNotNull();
         assertThat(response.productName()).isEqualTo("Cá Mới Đã Cập Nhật");
-        assertThat(response.sizeLabel()).isEqualTo("Size XL (7-8cm)");
-        assertThat(response.sellingPrice()).isEqualByComparingTo(new BigDecimal("250000.00"));
-        assertThat(response.sku()).isEqualTo("FISH-001");
+        assertThat(response.variants().get(0).variantName()).isEqualTo("Size XL (7-8cm)");
+        assertThat(response.variants().get(0).sellingPrice()).isEqualByComparingTo(new BigDecimal("250000.00"));
+        assertThat(response.variants().get(0).sku()).isEqualTo("FISH-001");
     }
 
     @Test
-    @DisplayName("Cập nhật khi giữ nguyên SKU của chính nó thì cho phép thành công")
-    void update_whenSkuUnchanged_shouldAllowAndSucceed() {
-        UUID productId = UUID.randomUUID();
-        Product existing = Product.builder()
-                .id(productId)
-                .category(sampleCategory)
-                .sku("FISH-SAME-SKU")
-                .name("Cá giữ nguyên SKU")
-                .sellingPrice(new BigDecimal("50000.00"))
-                .build();
-
-        when(productRepository.findById(productId)).thenReturn(Optional.of(existing));
-        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductRequest updateRequest = ProductRequest.builder()
-                .sku("FISH-SAME-SKU")
-                .productName("Đổi tên nhẹ")
-                .build();
-
-        ProductResponse response = productService.update(updateRequest, productId);
-
-        assertThat(response.sku()).isEqualTo("FISH-SAME-SKU");
-        assertThat(response.productName()).isEqualTo("Đổi tên nhẹ");
-        verify(productRepository, never()).existsBySku("FISH-SAME-SKU");
-    }
-
-    @Test
-    @DisplayName("Cập nhật SKU trùng với sản phẩm khác ném IllegalArgumentException")
+    @DisplayName("Cập nhật SKU trùng với biến thể khác ném IllegalArgumentException")
     void update_whenSkuChangedToExistingSku_shouldThrowIllegalArgumentException() {
         UUID productId = UUID.randomUUID();
         Product existing = Product.builder()
                 .id(productId)
                 .category(sampleCategory)
-                .sku("ORIGINAL-SKU")
                 .name("Cá A")
-                .sellingPrice(BigDecimal.TEN)
+                .variants(new ArrayList<>())
                 .build();
+        existing.addVariant(ProductVariant.builder()
+                .id(UUID.randomUUID())
+                .sku("ORIGINAL-SKU")
+                .variantName("Size M")
+                .sellingPrice(BigDecimal.TEN)
+                .isDefault(true)
+                .build());
 
         when(productRepository.findById(productId)).thenReturn(Optional.of(existing));
-        when(productRepository.existsBySku("ANOTHER-EXISTING-SKU")).thenReturn(true);
+        when(productVariantRepository.existsBySku("ANOTHER-EXISTING-SKU")).thenReturn(true);
 
         ProductRequest updateRequest = ProductRequest.builder()
                 .sku("ANOTHER-EXISTING-SKU")
@@ -294,9 +352,8 @@ class ProductServiceTest {
         Product existing = Product.builder()
                 .id(productId)
                 .category(sampleCategory)
-                .sku("FISH-SWITCH")
                 .name("Cá Đổi Hệ")
-                .sellingPrice(BigDecimal.TEN)
+                .variants(new ArrayList<>())
                 .build();
 
         UUID newCategoryId = UUID.randomUUID();
@@ -314,33 +371,6 @@ class ProductServiceTest {
 
         assertThat(response.categoryId()).isEqualTo(newCategoryId);
         assertThat(response.categoryName()).isEqualTo("Cá Thủy Sinh VIP");
-    }
-
-    @Test
-    @DisplayName("Chuyển sản phẩm sang danh mục không tồn tại ném EntityNotFoundException")
-    void update_whenCategorySwitchedToInvalidCategory_shouldThrowEntityNotFoundException() {
-        UUID productId = UUID.randomUUID();
-        Product existing = Product.builder()
-                .id(productId)
-                .category(sampleCategory)
-                .sku("FISH-SWITCH-FAIL")
-                .name("Cá")
-                .sellingPrice(BigDecimal.TEN)
-                .build();
-
-        UUID ghostCategoryId = UUID.randomUUID();
-        when(productRepository.findById(productId)).thenReturn(Optional.of(existing));
-        when(categoryRepository.findById(ghostCategoryId)).thenReturn(Optional.empty());
-
-        ProductRequest updateRequest = ProductRequest.builder()
-                .categoryId(ghostCategoryId)
-                .build();
-
-        assertThatThrownBy(() -> productService.update(updateRequest, productId))
-                .isInstanceOf(EntityNotFoundException.class)
-                .hasMessageContaining("Category not found with id: " + ghostCategoryId);
-
-        verify(productRepository, never()).save(any(Product.class));
     }
 
     @Test

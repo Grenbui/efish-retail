@@ -12,43 +12,43 @@ import java.util.UUID;
 public interface InventoryService {
 
     /**
-     * Nhập cá cảnh từ chợ sỉ, tăng tồn kho và tính lại giá vốn bình quân gia quyền.
+     * Nhập hàng từ chợ sỉ theo biến thể sản phẩm, tăng tồn kho và tính lại giá vốn bình quân gia quyền.
      */
     InventoryStockResponse importFromMarket(MarketImportRequest request);
 
     /**
-     * Ghi nhận cá chết / hao hụt (DOA / chết bể), giảm tồn kho (chặn không cho âm kho).
+     * Ghi nhận hao hụt (DOA / chết bể), giảm tồn kho (chặn không cho âm kho).
      */
     InventoryStockResponse recordDeadLoss(DeadLossRequest request);
 
     /**
      * Deducts stock for an order item.
-     * @param productId UUID of product
+     * @param variantId UUID of product variant
      * @param quantity quantity to deduct
-     * @return Current average cost snapshot (unitCostSnap) for the product
+     * @return Current average cost snapshot (unitCostSnap) for the variant
      */
-    BigDecimal deductStockForOrder(UUID productId, int quantity);
+    BigDecimal deductStockForOrder(UUID variantId, int quantity);
 
     /**
      * Deducts stock for an order item with order reference.
      */
-    BigDecimal deductStockForOrder(UUID productId, int quantity, UUID orderId);
+    BigDecimal deductStockForOrder(UUID variantId, int quantity, UUID orderId);
 
     /**
      * Restores stock when an order is cancelled.
-     * @param productId UUID of product
+     * @param variantId UUID of product variant
      * @param quantity quantity to return
      * @param orderId reference order ID
      */
-    void returnStockForCancel(UUID productId, int quantity, UUID orderId);
+    void returnStockForCancel(UUID variantId, int quantity, UUID orderId);
 
     /**
-     * Tra cứu thông tin tồn kho và giá vốn của sản phẩm.
+     * Tra cứu thông tin tồn kho và giá vốn của biến thể sản phẩm.
      */
-    InventoryStockResponse getStock(UUID productId);
+    InventoryStockResponse getStock(UUID variantId);
 
     /**
-     * Tra cứu lịch sử biến động kho của sản phẩm.
+     * Tra cứu lịch sử biến động kho của biến thể sản phẩm.
      */
-    List<InventoryLogResponse> getLogsByProductId(UUID productId);
+    List<InventoryLogResponse> getLogsByVariantId(UUID variantId);
 }

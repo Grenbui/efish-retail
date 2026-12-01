@@ -9,8 +9,8 @@ import java.util.UUID;
 
 @Builder
 public record DeadLossRequest(
-        @NotNull(message = "Mã sản phẩm không được để trống")
-        UUID productId,
+        @NotNull(message = "Mã biến thể sản phẩm không được để trống")
+        UUID variantId,
 
         @Positive(message = "Số lượng cá chết/hao hụt phải lớn hơn 0")
         int quantity,

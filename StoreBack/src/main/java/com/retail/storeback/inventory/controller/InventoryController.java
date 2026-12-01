@@ -32,15 +32,15 @@ public class InventoryController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/stock/{productId}")
-    public ResponseEntity<InventoryStockResponse> getStock(@PathVariable UUID productId) {
-        InventoryStockResponse response = inventoryService.getStock(productId);
+    @GetMapping("/stock/{variantId}")
+    public ResponseEntity<InventoryStockResponse> getStock(@PathVariable UUID variantId) {
+        InventoryStockResponse response = inventoryService.getStock(variantId);
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/logs/{productId}")
-    public ResponseEntity<List<InventoryLogResponse>> getLogsByProductId(@PathVariable UUID productId) {
-        List<InventoryLogResponse> response = inventoryService.getLogsByProductId(productId);
+    @GetMapping("/logs/{variantId}")
+    public ResponseEntity<List<InventoryLogResponse>> getLogsByVariantId(@PathVariable UUID variantId) {
+        List<InventoryLogResponse> response = inventoryService.getLogsByVariantId(variantId);
         return ResponseEntity.ok(response);
     }
 }

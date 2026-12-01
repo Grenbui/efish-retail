@@ -3,6 +3,7 @@ import { Plus, ImageOff, Flame, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ProductWithStock } from '@/types'
 import { formatVND } from '@/lib/utils'
+import { getDefaultVariant } from '@/services/api'
 
 interface ProductCardProps {
   product: ProductWithStock
@@ -22,7 +23,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   badgeText,
 }) => {
   const [imgError, setImgError] = useState(false)
+  const defaultVariant = getDefaultVariant(product)
   const isOutOfStock = product.availableQty <= 0 || !product.active
+  const hasPriceRange = product.minPrice !== product.maxPrice
+  const variantSummary =
+    product.variants && product.variants.length > 1
+      ? `${product.variants.length} phân loại`
+      : defaultVariant?.variantName
 
   const handleAddClick = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -102,10 +109,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {product.productName}
         </h3>
 
-        {/* Size label if available */}
-        {product.sizeLabel && (
+        {/* Variant summary if available */}
+        {variantSummary && (
           <span className="text-[11px] text-slate-400 font-medium -mt-1">
-            {product.sizeLabel}
+            {variantSummary}
           </span>
         )}
 
@@ -113,9 +120,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
           {/* Price */}
           <div className="flex flex-col">
-            <span className="text-[10px] uppercase tracking-wider text-slate-400 font-medium leading-none">Giá bán</span>
+            <span className="text-[10px] uppercase tracking-wider text-slate-400 font-medium leading-none">
+              {hasPriceRange ? 'Giá từ' : 'Giá bán'}
+            </span>
             <span className="text-base font-bold text-slate-900 tracking-tight">
-              {formatVND(product.sellingPrice)}
+              {formatVND(product.minPrice)}
             </span>
           </div>
 
